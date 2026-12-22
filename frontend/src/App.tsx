@@ -1,17 +1,19 @@
 import '@mantine/core/styles.css';
 
-import { Container, MantineProvider, Text, Title } from '@mantine/core';
-import type { HealthResponse } from './client';
-
-const healthStub: HealthResponse = { status: 'ok' };
+import { MantineProvider } from '@mantine/core';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import BookingPagePlaceholder from './BookingPagePlaceholder.tsx';
+import LandingPage from './LandingPage.tsx';
 
 export default function App() {
   return (
     <MantineProvider>
-      <Container py="xl">
-        <Title order={1}>Календарь звонков</Title>
-        <Text c="dimmed">Статус API: {healthStub.status}</Text>
-      </Container>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/book" element={<BookingPagePlaceholder />} />
+        </Routes>
+      </BrowserRouter>
     </MantineProvider>
   );
 }
