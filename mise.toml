@@ -1,0 +1,68 @@
+[settings]
+experimental = true
+
+[tools]
+python = "3.12"
+node = "22"
+uv = "latest"
+pitchfork = "latest"
+hk = "latest"
+
+[hooks]
+enter = "hk install --mise"
+
+[tasks.install]
+description = "Install backend, api-spec and frontend dependencies"
+run = [
+  "cd backend && uv sync",
+  "cd api-spec && npm ci",
+  "cd frontend && npm ci",
+]
+
+[tasks.lint]
+description = "Run linters and type checks"
+run = [
+  "cd backend && uv run ruff check . && uv run mypy .",
+  "cd frontend && npm run lint && npx tsc --noEmit",
+]
+
+[tasks.test]
+description = "Run backend and frontend tests"
+run = [
+  "cd backend && uv run pytest",
+  "cd frontend && npm run test",
+]
+
+[tasks.generate-api]
+description = "Compile TypeSpec to OpenAPI and generate the frontend TypeScript SDK"
+run = [
+  "cd api-spec && npm run compile",
+  "cd frontend && npm run generate-api",
+]
+
+[tasks.check-generated-api]
+description = "Verify that committed OpenAPI spec and generated SDK are up to date"
+run = '''
+set -eu
+before=$(find api-spec/tsp-output frontend/src/client -type f | sort | xargs sha256sum | sha256sum)
+mise run generate-api
+after=$(find api-spec/tsp-output frontend/src/client -type f | sort | xargs sha256sum | sha256sum)
+if [ "$before" != "$after" ]; then
+  echo "Generated API client is out of date: run 'mise run generate-api'" >&2
+  exit 1
+fi
+'''
+
+[tasks.check]
+description = "Verify generated API, run lint and tests"
+run = [
+  "mise run check-generated-api",
+  "mise run lint",
+  "mise run test",
+]
+
+[daemons.backend]
+run = "cd backend && uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+[daemons.frontend]
+run = "cd frontend && npm run dev -- --host 0.0.0.0 --port 5173"

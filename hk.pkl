@@ -1,0 +1,34 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+// Fast linters and type checks for local commits.
+local fast_checks = new Mapping<String, Step> {
+  ["ruff"] {
+    check = "cd backend && uv run ruff check ."
+  }
+  ["mypy"] {
+    check = "cd backend && uv run mypy ."
+  }
+  ["eslint"] {
+    check = "cd frontend && npm run lint"
+  }
+  ["typecheck"] {
+    check = "cd frontend && npx tsc --noEmit"
+  }
+}
+
+hooks {
+  ["check"] {
+    steps = fast_checks
+  }
+  ["pre-commit"] {
+    steps = fast_checks
+  }
+  ["pre-push"] {
+    steps {
+      ["mise-check"] {
+        check = "mise run check"
+      }
+    }
+  }
+}
