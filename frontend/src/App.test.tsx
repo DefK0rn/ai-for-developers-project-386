@@ -4,10 +4,14 @@ import App from './App.tsx';
 
 afterEach(cleanup);
 
+function renderAt(path: string) {
+  window.history.pushState({}, '', path);
+  return render(<App />);
+}
+
 describe('Главная страница', () => {
   it('renders the service title and description', () => {
-    window.history.pushState({}, '', '/');
-    render(<App />);
+    renderAt('/');
 
     expect(
       screen.getByRole('heading', { level: 1, name: 'Календарь звонков' }),
@@ -18,14 +22,23 @@ describe('Главная страница', () => {
   });
 
   it('shows advantages for Владелец and Гость and a link to Страница записи', () => {
-    window.history.pushState({}, '', '/');
-    render(<App />);
+    renderAt('/');
 
     expect(
       screen.getByRole('heading', { level: 2, name: 'Владелец' }),
     ).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'Гость' })).toBeTruthy();
-    expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(4);
+
+    expect(screen.getByText('Создаёт расписание без регистрации')).toBeTruthy();
+    expect(
+      screen.getByText('Получает Публичную ссылку и Приватную ссылку'),
+    ).toBeTruthy();
+    expect(screen.getByText('Делится Публичной ссылкой с Гостем')).toBeTruthy();
+    expect(screen.getByText('Открывает Публичную ссылку')).toBeTruthy();
+    expect(screen.getByText('Видит свободное время встреч')).toBeTruthy();
+    expect(
+      screen.getByText('Бронирует время встречи без регистрации'),
+    ).toBeTruthy();
 
     const cta = screen.getByRole('link', { name: 'Перейти к записи' });
     expect(cta.getAttribute('href')).toBe('/book');
@@ -34,8 +47,7 @@ describe('Главная страница', () => {
 
 describe('Переход на Страницу записи', () => {
   it('shows the placeholder after clicking the main button', () => {
-    window.history.pushState({}, '', '/');
-    render(<App />);
+    renderAt('/');
 
     fireEvent.click(screen.getByRole('link', { name: 'Перейти к записи' }));
 
