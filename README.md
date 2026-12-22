@@ -19,9 +19,17 @@
 ```bash
 git clone https://github.com/DefK0rn/ai-for-developers-project-386.git
 cd ai-for-developers-project-386
+mise run install
 ```
 
 ## Использование
+
+Запуск backend (`:8000`) и frontend (`:5173`): `mise daemons start`, остановка — `mise daemons stop`.
+
+- Backend использует SQLite в режиме WAL и таблицу `event_types`. Путь к базе задаётся переменной окружения `DATABASE_PATH` (по умолчанию `backend/data/calendar.sqlite3`).
+- Frontend в dev-режиме проксирует `/api` на `http://localhost:8000`; адрес API можно переопределить переменной `VITE_API_BASE_URL`.
+- Проверка API: `curl -i http://localhost:8000/api/event-types`.
+- Проверки и тесты: `mise run check`.
 
 <!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
 
