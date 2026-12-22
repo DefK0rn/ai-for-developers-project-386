@@ -4,9 +4,56 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type ErrorBody = {
+    code: string;
+    message: string;
+    details?: Array<ErrorDetail>;
+};
+
+export type ErrorDetail = {
+    field: string;
+    message: string;
+};
+
+export type ErrorResponse = {
+    error: ErrorBody;
+};
+
+export type EventType = {
+    id: number;
+    name: string;
+    description: string;
+    durationMinutes: number;
+};
+
 export type HealthResponse = {
     status: string;
 };
+
+export type ListEventTypesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/event-types';
+};
+
+export type ListEventTypesErrors = {
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type ListEventTypesError = ListEventTypesErrors[keyof ListEventTypesErrors];
+
+export type ListEventTypesResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: Array<EventType>;
+};
+
+export type ListEventTypesResponse = ListEventTypesResponses[keyof ListEventTypesResponses];
 
 export type GetHealthData = {
     body?: never;
