@@ -33,6 +33,14 @@ run = [
   "cd frontend && npm run test",
 ]
 
+[tasks.install-e2e]
+description = "Install Chromium for Playwright E2E tests"
+run = "cd frontend && npx playwright install chromium"
+
+[tasks.test-e2e]
+description = "Run Playwright browser E2E tests against real backend and frontend"
+run = "cd frontend && npm run test:e2e"
+
 [tasks.generate-api]
 description = "Compile TypeSpec to OpenAPI and generate the frontend TypeScript SDK"
 run = [
@@ -59,6 +67,7 @@ run = [
   "mise run check-generated-api",
   "mise run lint",
   "mise run test",
+  "mise run test-e2e",
 ]
 
 [daemons.backend]

@@ -165,6 +165,10 @@ export default function BookingPage() {
   const guestTimezone = slotsData
     ? resolveGuestTimezone(slotsData.timezone)
     : null;
+  const offsetReferenceIso = slotsData
+    ? (slotsData.days.flatMap((day) => day.slots)[0]?.startAt ??
+      `${slotsData.window.from}T12:00:00Z`)
+    : null;
   const selectedEventType =
     eventTypes.find((eventType) => eventType.id === selectedEventTypeId) ??
     null;
@@ -342,9 +346,28 @@ export default function BookingPage() {
                   <Card withBorder radius="md" padding="lg">
                     <Stack gap="sm">
                       <Title order={2}>Вы записаны</Title>
-                      <Text>
-                        {selectedEventType?.name}: {bookingResult.startAt}
-                      </Text>
+                      {selectedEventType && guestTimezone && (
+                        <Stack gap={4}>
+                          <Text>Тип события: {selectedEventType.name}</Text>
+                          <Text>
+                            Дата:{' '}
+                            {formatFullDateLabel(
+                              formatDateInTimeZone(
+                                bookingResult.startAt,
+                                guestTimezone,
+                              ),
+                            )}
+                          </Text>
+                          <Text>
+                            Время:{' '}
+                            {formatTimeInTimeZone(
+                              bookingResult.startAt,
+                              guestTimezone,
+                            )}
+                          </Text>
+                          <Text>Часовой пояс: {guestTimezone}</Text>
+                        </Stack>
+                      )}
                       <Text>
                         Бронирование подтверждено. Мы свяжемся с вами по
                         указанному контакту.
@@ -415,10 +438,14 @@ export default function BookingPage() {
                       })}
                     </div>
 
-                    {guestTimezone && (
+                    {guestTimezone && offsetReferenceIso && (
                       <Text size="sm">
                         Время указано в вашем часовом поясе: {guestTimezone} (
-                        {formatUtcOffset(guestTimezone, new Date())})
+                        {formatUtcOffset(
+                          guestTimezone,
+                          new Date(offsetReferenceIso),
+                        )}
+                        )
                       </Text>
                     )}
 

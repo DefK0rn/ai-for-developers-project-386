@@ -369,7 +369,13 @@ export default function OwnerPage() {
 
                 {bookingsStatus === 'ready' &&
                   bookings.map((booking) => (
-                    <Card key={booking.id} withBorder radius="sm" padding="md">
+                    <Card
+                      key={booking.id}
+                      data-testid="booking-card"
+                      withBorder
+                      radius="sm"
+                      padding="md"
+                    >
                       <Stack gap={4}>
                         <Text fw={600}>{booking.eventTypeName}</Text>
                         <Text size="sm">Гость: {booking.guestName}</Text>
@@ -470,6 +476,7 @@ export default function OwnerPage() {
               {eventTypes.map((eventType) => (
                 <Card
                   key={eventType.id}
+                  data-testid="event-type-card"
                   withBorder
                   radius="md"
                   padding="lg"

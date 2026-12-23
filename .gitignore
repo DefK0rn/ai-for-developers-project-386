@@ -46,3 +46,9 @@ logs/
 
 # TypeSpec build output
 tsp-output/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
