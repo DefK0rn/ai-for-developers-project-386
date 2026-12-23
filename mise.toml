@@ -39,7 +39,7 @@ run = "cd frontend && npx playwright install chromium"
 
 [tasks.test-e2e]
 description = "Run Playwright browser E2E tests against real backend and frontend"
-run = "cd frontend && npm run test:e2e"
+run = "bash scripts/test-e2e.sh"
 
 [tasks.generate-api]
 description = "Compile TypeSpec to OpenAPI and generate the frontend TypeScript SDK"
