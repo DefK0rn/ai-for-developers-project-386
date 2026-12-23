@@ -213,4 +213,14 @@ def update_event_type(
 def delete_event_type(database_path: Path, event_type_id: int) -> None:
     with transaction(database_path) as connection:
         _get_row(connection, event_type_id)
+        linked_booking = connection.execute(
+            "SELECT id FROM bookings WHERE event_type_id = ? LIMIT 1",
+            (event_type_id,),
+        ).fetchone()
+        if linked_booking is not None:
+            raise ApiError(
+                409,
+                "event_type_in_use",
+                "Тип события используется в бронированиях",
+            )
         connection.execute("DELETE FROM event_types WHERE id = ?", (event_type_id,))

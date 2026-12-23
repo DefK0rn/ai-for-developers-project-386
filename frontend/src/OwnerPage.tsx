@@ -2,6 +2,7 @@ import {
   Alert,
   Button,
   Card,
+  Checkbox,
   Container,
   Group,
   Loader,
@@ -15,15 +16,19 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
+  cancelBooking,
   createEventType,
   deleteEventType,
   getOwnerConfig,
+  listBookings,
   listEventTypes,
   updateEventType,
+  type AdminBooking,
   type EventType,
   type OwnerConfig,
 } from './api.ts';
 import { detailsToFieldErrors, getApiError } from './errors.ts';
+import { formatMomentInTimeZone } from './format.ts';
 
 type PageStatus = 'loading' | 'unauthorized' | 'error' | 'ready';
 
@@ -67,18 +72,32 @@ export default function OwnerPage() {
   const [actionError, setActionError] = useState('');
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
+  const [bookings, setBookings] = useState<AdminBooking[]>([]);
+  const [bookingsStatus, setBookingsStatus] = useState<
+    'loading' | 'error' | 'ready'
+  >('loading');
+  const [includeCancelled, setIncludeCancelled] = useState(false);
+  const [cancellingId, setCancellingId] = useState<number | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     Promise.all([
       getOwnerConfig({ headers: authHeaders, throwOnError: true }),
       listEventTypes({ throwOnError: true }),
+      listBookings({
+        headers: authHeaders,
+        query: { includeCancelled: false },
+        throwOnError: true,
+      }),
     ])
-      .then(([configResponse, eventTypesResponse]) => {
+      .then(([configResponse, eventTypesResponse, bookingsResponse]) => {
         if (cancelled) {
           return;
         }
         setConfig(configResponse.data);
         setEventTypes(eventTypesResponse.data);
+        setBookings(bookingsResponse.data);
+        setBookingsStatus('ready');
         setStatus('ready');
       })
       .catch((error: unknown) => {
@@ -92,6 +111,48 @@ export default function OwnerPage() {
       cancelled = true;
     };
   }, [authHeaders, reloadToken]);
+
+  const refreshBookings = async (showCancelled: boolean) => {
+    setBookingsStatus('loading');
+    try {
+      const response = await listBookings({
+        headers: authHeaders,
+        query: { includeCancelled: showCancelled },
+        throwOnError: true,
+      });
+      setBookings(response.data);
+      setBookingsStatus('ready');
+    } catch (error: unknown) {
+      const apiError = getApiError(error);
+      if (apiError.code === 'unauthorized') {
+        setStatus('unauthorized');
+        return;
+      }
+      setBookingsStatus('error');
+    }
+  };
+
+  const handleCancelBooking = async (bookingId: number) => {
+    setActionError('');
+    setCancellingId(bookingId);
+    try {
+      await cancelBooking({
+        path: { id: bookingId },
+        headers: authHeaders,
+        throwOnError: true,
+      });
+      await refreshBookings(includeCancelled);
+    } catch (error: unknown) {
+      const apiError = getApiError(error);
+      if (apiError.code === 'unauthorized') {
+        setStatus('unauthorized');
+        return;
+      }
+      setActionError(apiError.message);
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   const refreshEventTypes = useCallback(async () => {
     const response = await listEventTypes({ throwOnError: true });
@@ -268,6 +329,85 @@ export default function OwnerPage() {
                 </Stack>
               </Card>
             )}
+
+            <Card withBorder radius="md" padding="lg">
+              <Stack gap="md">
+                <Title order={2}>Предстоящие бронирования</Title>
+                <Checkbox
+                  label="Показать отменённые"
+                  checked={includeCancelled}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setIncludeCancelled(checked);
+                    void refreshBookings(checked);
+                  }}
+                />
+
+                {bookingsStatus === 'loading' && (
+                  <Group gap="sm" role="status" aria-label="Загрузка бронирований">
+                    <Loader size="sm" />
+                    <Text>Загрузка...</Text>
+                  </Group>
+                )}
+
+                {bookingsStatus === 'error' && (
+                  <Stack gap="sm" align="flex-start">
+                    <Text role="alert">Не удалось загрузить бронирования</Text>
+                    <Button
+                      onClick={() => {
+                        void refreshBookings(includeCancelled);
+                      }}
+                    >
+                      Повторить
+                    </Button>
+                  </Stack>
+                )}
+
+                {bookingsStatus === 'ready' && bookings.length === 0 && (
+                  <Text>Пока нет предстоящих бронирований</Text>
+                )}
+
+                {bookingsStatus === 'ready' &&
+                  bookings.map((booking) => (
+                    <Card key={booking.id} withBorder radius="sm" padding="md">
+                      <Stack gap={4}>
+                        <Text fw={600}>{booking.eventTypeName}</Text>
+                        <Text size="sm">Гость: {booking.guestName}</Text>
+                        <Text size="sm">Контакт: {booking.guestContact}</Text>
+                        <Text size="sm">
+                          Статус:{' '}
+                          {booking.status === 'active'
+                            ? 'Активно'
+                            : 'Отменено'}
+                        </Text>
+                        <Text size="sm">
+                          Время:{' '}
+                          {formatMomentInTimeZone(
+                            booking.startAt,
+                            config?.timezone ?? 'UTC',
+                          )}
+                          {config ? ` (${config.timezone})` : ''}
+                        </Text>
+                        <Group mt="xs">
+                          {booking.status === 'active' && (
+                            <Button
+                              color="red"
+                              variant="light"
+                              size="xs"
+                              disabled={cancellingId === booking.id}
+                              onClick={() => {
+                                void handleCancelBooking(booking.id);
+                              }}
+                            >
+                              Отменить бронирование
+                            </Button>
+                          )}
+                        </Group>
+                      </Stack>
+                    </Card>
+                  ))}
+              </Stack>
+            </Card>
 
             <Card withBorder radius="md" padding="lg">
               <Stack gap="md">

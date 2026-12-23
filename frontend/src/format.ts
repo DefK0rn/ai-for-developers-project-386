@@ -118,6 +118,15 @@ export function formatUtcOffset(timeZone: string, date: Date): string {
   return `UTC${sign}${hours}:${minutes}`;
 }
 
+export function formatMomentInTimeZone(
+  isoMoment: string,
+  timeZone: string,
+): string {
+  const date = formatDateInTimeZone(isoMoment, timeZone);
+  const time = formatTimeInTimeZone(isoMoment, timeZone);
+  return `${formatFullDateLabel(date)}, ${time}`;
+}
+
 export function formatSlotButtonLabel(
   startAt: string,
   guestTimezone: string,

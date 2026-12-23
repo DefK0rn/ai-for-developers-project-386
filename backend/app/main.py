@@ -3,13 +3,20 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, cast
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
-from app.bookings import Booking, CreateBookingRequest, create_booking
+from app.bookings import (
+    AdminBooking,
+    Booking,
+    CreateBookingRequest,
+    cancel_booking,
+    create_booking,
+    list_bookings,
+)
 from app.config import Settings
 from app.db import init_db
 from app.errors import ApiError
@@ -222,6 +229,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             payload,
             app_settings,
         )
+
+    @application.get("/api/bookings", response_model=list[AdminBooking])
+    def get_bookings(
+        app_settings: Annotated[Settings, Depends(get_settings)],
+        include_cancelled: Annotated[
+            bool,
+            Query(alias="includeCancelled"),
+        ] = False,
+    ) -> list[AdminBooking]:
+        return list_bookings(
+            app_settings.database_path,
+            app_settings,
+            include_cancelled=include_cancelled,
+        )
+
+    @application.delete("/api/bookings/{booking_id}", status_code=204)
+    def remove_booking(
+        booking_id: int,
+        app_settings: Annotated[Settings, Depends(get_settings)],
+    ) -> Response:
+        cancel_booking(app_settings.database_path, booking_id)
+        return Response(status_code=204)
 
     @application.get("/api/owner-config")
     def owner_config(

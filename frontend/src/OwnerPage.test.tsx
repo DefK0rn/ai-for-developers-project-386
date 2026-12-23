@@ -92,6 +92,9 @@ describe('Админская часть', () => {
       if (call.method === 'GET' && path === '/api/event-types') {
         return jsonResponse(eventTypes);
       }
+      if (call.method === 'GET' && path === '/api/bookings') {
+        return jsonResponse([]);
+      }
       if (call.method === 'POST' && path === '/api/event-types') {
         calls.push(call);
         const created = {
@@ -141,6 +144,9 @@ describe('Админская часть', () => {
         });
       }
       if (call.method === 'GET' && path === '/api/event-types') {
+        return jsonResponse([]);
+      }
+      if (call.method === 'GET' && path === '/api/bookings') {
         return jsonResponse([]);
       }
       if (call.method === 'POST' && path === '/api/event-types') {
@@ -195,6 +201,9 @@ describe('Админская часть', () => {
       if (call.method === 'GET' && path === '/api/event-types') {
         return jsonResponse(eventTypes);
       }
+      if (call.method === 'GET' && path === '/api/bookings') {
+        return jsonResponse([]);
+      }
       if (call.method === 'PATCH' && path === '/api/event-types/1') {
         patchCalls.push(call);
         eventTypes = [
@@ -248,5 +257,117 @@ describe('Админская часть', () => {
         screen.queryByRole('button', { name: 'Удалить' }),
       ).toBeTruthy();
     });
+  });
+});
+
+describe('Бронирования в Админской части', () => {
+  const activeBooking = {
+    id: 1,
+    eventTypeId: 1,
+    eventTypeName: 'Знакомство',
+    startAt: '2026-01-16T06:00:00Z',
+    endAt: '2026-01-16T07:00:00Z',
+    guestName: 'Анна',
+    guestContact: '@anna',
+    status: 'active',
+  };
+  const cancelledBooking = {
+    id: 2,
+    eventTypeId: 1,
+    eventTypeName: 'Знакомство',
+    startAt: '2026-01-16T08:00:00Z',
+    endAt: '2026-01-16T09:00:00Z',
+    guestName: 'Борис',
+    guestContact: '@boris',
+    status: 'cancelled',
+  };
+
+  it('shows upcoming bookings in owner timezone and toggles cancelled ones', async () => {
+    const bookingUrls: URL[] = [];
+    mockFetch((call) => {
+      const url = new URL(call.url);
+      const path = url.pathname;
+      if (call.method === 'GET' && path === '/api/owner-config') {
+        return jsonResponse({
+          timezone: 'Europe/Moscow',
+          workingHours: 'Mon-Fri 09:00-18:00',
+        });
+      }
+      if (call.method === 'GET' && path === '/api/event-types') {
+        return jsonResponse([]);
+      }
+      if (call.method === 'GET' && path === '/api/bookings') {
+        bookingUrls.push(url);
+        const includeCancelled =
+          url.searchParams.get('includeCancelled') === 'true';
+        return jsonResponse(
+          includeCancelled
+            ? [activeBooking, cancelledBooking]
+            : [activeBooking],
+        );
+      }
+      return jsonResponse({}, 500);
+    });
+
+    renderOwner();
+
+    expect(await screen.findByText('Гость: Анна')).toBeTruthy();
+    expect(screen.getByText('Контакт: @anna')).toBeTruthy();
+    expect(screen.getByText('Статус: Активно')).toBeTruthy();
+    expect(
+      screen.getByText(/пятница, 16 янв 2026, 09:00 \(Europe\/Moscow\)/),
+    ).toBeTruthy();
+    expect(screen.queryByText('Борис')).toBeNull();
+    expect(bookingUrls[0]?.searchParams.get('includeCancelled')).not.toBe(
+      'true',
+    );
+
+    fireEvent.click(screen.getByLabelText('Показать отменённые'));
+
+    expect(await screen.findByText('Гость: Борис')).toBeTruthy();
+    expect(screen.getByText('Статус: Отменено')).toBeTruthy();
+    expect(bookingUrls.at(-1)?.searchParams.get('includeCancelled')).toBe(
+      'true',
+    );
+  });
+
+  it('cancels a booking and refreshes the list', async () => {
+    let cancelled = false;
+    const deleteCalls: MockCall[] = [];
+    mockFetch((call) => {
+      const path = new URL(call.url).pathname;
+      if (call.method === 'GET' && path === '/api/owner-config') {
+        return jsonResponse({
+          timezone: 'Europe/Moscow',
+          workingHours: 'Mon-Fri 09:00-18:00',
+        });
+      }
+      if (call.method === 'GET' && path === '/api/event-types') {
+        return jsonResponse([]);
+      }
+      if (call.method === 'GET' && path === '/api/bookings') {
+        return jsonResponse(cancelled ? [] : [activeBooking]);
+      }
+      if (call.method === 'DELETE' && path === '/api/bookings/1') {
+        deleteCalls.push(call);
+        cancelled = true;
+        return new Response(null, { status: 204 });
+      }
+      return jsonResponse({}, 500);
+    });
+
+    renderOwner();
+    expect(await screen.findByText('Гость: Анна')).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Отменить бронирование' }),
+    );
+
+    expect(
+      await screen.findByText('Пока нет предстоящих бронирований'),
+    ).toBeTruthy();
+    expect(deleteCalls).toHaveLength(1);
+    expect(deleteCalls[0]?.headers.get('X-Owner-Token')).toBe('test-secret');
+    expect(screen.queryByText('Гость: Анна')).toBeNull();
   });
 });

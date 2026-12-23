@@ -1,11 +1,12 @@
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, StrictInt, field_validator
 
 from app.config import Settings
-from app.db import transaction
+from app.db import database, transaction
 from app.errors import ApiError
 from app.event_types import EventType, _get_row, _row_to_event_type
 from app.schedule import (
@@ -58,6 +59,17 @@ class Booking(BaseModel):
     eventTypeId: int
     startAt: str
     endAt: str
+
+
+class AdminBooking(BaseModel):
+    id: int
+    eventTypeId: int
+    eventTypeName: str
+    startAt: str
+    endAt: str
+    guestName: str
+    guestContact: str
+    status: Literal["active", "cancelled"]
 
 
 class CreateBookingRequest(BaseModel):
@@ -183,4 +195,60 @@ def create_booking(
             eventTypeId=event_type.id,
             startAt=start_at,
             endAt=end_at,
+        )
+
+
+def list_bookings(
+    database_path: Path,
+    settings: Settings,
+    include_cancelled: bool = False,
+) -> list[AdminBooking]:
+    now = format_utc(settings.now_utc())
+    if include_cancelled:
+        query = (
+            "SELECT b.id, b.event_type_id, e.name AS event_type_name, "
+            "b.start_at, b.end_at, b.guest_name, b.guest_contact, b.status "
+            "FROM bookings b "
+            "JOIN event_types e ON e.id = b.event_type_id "
+            "WHERE b.status IN ('active', 'cancelled') AND b.start_at > ? "
+            "ORDER BY b.start_at ASC, b.id ASC"
+        )
+    else:
+        query = (
+            "SELECT b.id, b.event_type_id, e.name AS event_type_name, "
+            "b.start_at, b.end_at, b.guest_name, b.guest_contact, b.status "
+            "FROM bookings b "
+            "JOIN event_types e ON e.id = b.event_type_id "
+            "WHERE b.status = 'active' AND b.start_at > ? "
+            "ORDER BY b.start_at ASC, b.id ASC"
+        )
+    with database(database_path) as connection:
+        rows = connection.execute(query, (now,)).fetchall()
+
+    return [
+        AdminBooking(
+            id=int(row["id"]),
+            eventTypeId=int(row["event_type_id"]),
+            eventTypeName=str(row["event_type_name"]),
+            startAt=str(row["start_at"]),
+            endAt=str(row["end_at"]),
+            guestName=str(row["guest_name"]),
+            guestContact=str(row["guest_contact"]),
+            status=row["status"],
+        )
+        for row in rows
+    ]
+
+
+def cancel_booking(database_path: Path, booking_id: int) -> None:
+    with transaction(database_path) as connection:
+        row = connection.execute(
+            "SELECT id FROM bookings WHERE id = ?",
+            (booking_id,),
+        ).fetchone()
+        if row is None:
+            raise ApiError(404, "booking_not_found", "Бронирование не найдено")
+        connection.execute(
+            "UPDATE bookings SET status = 'cancelled' WHERE id = ?",
+            (booking_id,),
         )
