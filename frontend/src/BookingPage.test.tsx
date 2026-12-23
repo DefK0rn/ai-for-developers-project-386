@@ -1,5 +1,5 @@
 import { MantineProvider } from '@mantine/core';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import BookingPage from './BookingPage.tsx';
 
@@ -364,5 +364,306 @@ describe('Слоты на Странице записи', () => {
 
     expect(await screen.findByRole('button', { name: '09:00' })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('Форма бронирования на Странице записи', () => {
+  interface RecordedCall {
+    method: string;
+    path: string;
+    body: unknown;
+  }
+
+  function mockBookingFlow(options: {
+    slots: (callIndex: number) => Response;
+    booking: (call: RecordedCall) => Response | Promise<Response>;
+  }) {
+    const calls: RecordedCall[] = [];
+    let slotCalls = 0;
+    const fetchMock = vi.fn<FetchMock>(async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      const path = new URL(request.url).pathname;
+      const method = request.method.toUpperCase();
+      let body: unknown;
+      if (method !== 'GET' && method !== 'HEAD') {
+        const text = await request.text();
+        body = text ? JSON.parse(text) : undefined;
+      }
+      calls.push({ method, path, body });
+      if (method === 'GET' && path === '/api/event-types') {
+        return jsonResponse([singleEventType]);
+      }
+      if (method === 'GET' && path === '/api/event-types/1/slots') {
+        slotCalls += 1;
+        return options.slots(slotCalls);
+      }
+      if (method === 'POST' && path === '/api/bookings') {
+        return options.booking(calls[calls.length - 1]);
+      }
+      return jsonResponse({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return { fetchMock, calls };
+  }
+
+  function slotsWith(
+    slots: Array<{ startAt: string; endAt: string }>,
+    date = '2026-01-16',
+  ) {
+    return jsonResponse(slotsResponse({ [date]: slots }));
+  }
+
+  const firstSlot = {
+    startAt: '2026-01-16T06:00:00Z',
+    endAt: '2026-01-16T07:00:00Z',
+  };
+  const secondSlot = {
+    startAt: '2026-01-16T07:00:00Z',
+    endAt: '2026-01-16T08:00:00Z',
+  };
+
+  it('validates required fields, submits trimmed data and shows confirmation', async () => {
+    mockGuestTimezone('Europe/Moscow');
+    const { calls } = mockBookingFlow({
+      slots: () => slotsWith([firstSlot]),
+      booking: () =>
+        jsonResponse(
+          {
+            id: 42,
+            eventTypeId: 1,
+            startAt: firstSlot.startAt,
+            endAt: firstSlot.endAt,
+          },
+          201,
+        ),
+    });
+
+    renderBookingPage();
+    expect(await screen.findByRole('button', { name: '09:00' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '09:00' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Забронировать' }));
+    expect(screen.getByText('Введите имя')).toBeTruthy();
+    expect(screen.getByText('Укажите контакт для связи')).toBeTruthy();
+    expect(
+      calls.filter((call) => call.method === 'POST'),
+    ).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText('Ваше имя'), {
+      target: { value: '  Анна  ' },
+    });
+    fireEvent.change(screen.getByLabelText('Контакт для связи'), {
+      target: { value: '  @anna  ' },
+    });
+    expect(screen.getByText('Тип события: Знакомство')).toBeTruthy();
+    expect(screen.getByText('Время: 09:00')).toBeTruthy();
+    expect(screen.getByText('Часовой пояс: Europe/Moscow')).toBeTruthy();
+    expect(screen.getByText('Длительность: 60 минут')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Забронировать' }));
+
+    expect(await screen.findByText('Вы записаны')).toBeTruthy();
+    const postCalls = calls.filter((call) => call.method === 'POST');
+    expect(postCalls).toHaveLength(1);
+    expect(postCalls[0]?.body).toEqual({
+      eventTypeId: 1,
+      startAt: firstSlot.startAt,
+      guestName: 'Анна',
+      guestContact: '@anna',
+    });
+    const confirmation = screen.getByText('Вы записаны').closest('div');
+    expect(confirmation?.textContent).not.toContain('42');
+  });
+
+  it('blocks fields and button while submitting and preserves values on 500', async () => {
+    mockGuestTimezone('Europe/Moscow');
+    let resolveBooking: (response: Response) => void = () => {};
+    const pendingBooking = new Promise<Response>((resolve) => {
+      resolveBooking = resolve;
+    });
+    mockBookingFlow({
+      slots: () => slotsWith([firstSlot]),
+      booking: () => pendingBooking,
+    });
+
+    renderBookingPage();
+    fireEvent.click(await screen.findByRole('button', { name: '09:00' }));
+    const nameInput = screen.getByLabelText('Ваше имя') as HTMLInputElement;
+    const contactInput = screen.getByLabelText(
+      'Контакт для связи',
+    ) as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'Анна' } });
+    fireEvent.change(contactInput, { target: { value: '@anna' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Забронировать' }));
+
+    await waitFor(() => {
+      expect(nameInput.disabled).toBe(true);
+      expect(contactInput.disabled).toBe(true);
+      expect(
+        (
+          screen.getByRole('button', {
+            name: 'Забронировать',
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(true);
+    });
+
+    resolveBooking(
+      jsonResponse(
+        { error: { code: 'internal_error', message: 'Внутренняя ошибка' } },
+        500,
+      ),
+    );
+
+    expect(await screen.findByText('Внутренняя ошибка')).toBeTruthy();
+    expect(nameInput.disabled).toBe(false);
+    expect(nameInput.value).toBe('Анна');
+    expect(contactInput.value).toBe('@anna');
+    expect(screen.getByRole('button', { name: '09:00' })).toBeTruthy();
+  });
+
+  it('maps server 422 errors to fields and preserves entered data', async () => {
+    mockGuestTimezone('Europe/Moscow');
+    mockBookingFlow({
+      slots: () => slotsWith([firstSlot]),
+      booking: () =>
+        jsonResponse(
+          {
+            error: {
+              code: 'validation_error',
+              message: 'Ошибка валидации',
+              details: [
+                {
+                  field: 'guestContact',
+                  message: 'Контакт не должен превышать 200 символов',
+                },
+              ],
+            },
+          },
+          422,
+        ),
+    });
+
+    renderBookingPage();
+    fireEvent.click(await screen.findByRole('button', { name: '09:00' }));
+    const nameInput = screen.getByLabelText('Ваше имя') as HTMLInputElement;
+    const contactInput = screen.getByLabelText(
+      'Контакт для связи',
+    ) as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'Анна' } });
+    fireEvent.change(contactInput, { target: { value: 'long-contact' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Забронировать' }));
+
+    expect(
+      await screen.findByText('Контакт не должен превышать 200 символов'),
+    ).toBeTruthy();
+    expect(nameInput.value).toBe('Анна');
+    expect(contactInput.value).toBe('long-contact');
+  });
+
+  it('handles 409 conflict with alert, reloads slots, keeps date and guest data', async () => {
+    mockGuestTimezone('Europe/Moscow');
+    const { calls } = mockBookingFlow({
+      slots: (slotCall) =>
+        slotCall === 1 ? slotsWith([firstSlot, secondSlot]) : slotsWith([secondSlot]),
+      booking: () =>
+        jsonResponse(
+          {
+            error: {
+              code: 'slot_conflict',
+              message: 'Это время уже занято. Выберите другой слот.',
+            },
+          },
+          409,
+        ),
+    });
+
+    renderBookingPage();
+    fireEvent.click(await screen.findByRole('button', { name: '09:00' }));
+    const nameInput = screen.getByLabelText('Ваше имя') as HTMLInputElement;
+    const contactInput = screen.getByLabelText(
+      'Контакт для связи',
+    ) as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'Анна' } });
+    fireEvent.change(contactInput, { target: { value: '@anna' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Забронировать' }));
+
+    expect(
+      await screen.findByText('Это время уже занято. Выберите другой слот.'),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(
+        calls.filter(
+          (call) =>
+            call.method === 'GET' && call.path === '/api/event-types/1/slots',
+        ),
+      ).toHaveLength(2);
+    });
+
+    expect(
+      screen
+        .getByRole('button', { name: 'пт, 16 янв' })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(screen.queryByRole('button', { name: '09:00' })).toBeNull();
+    const nextSlot = await screen.findByRole('button', { name: '10:00' });
+    expect(nextSlot.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByLabelText('Ваше имя')).toBeNull();
+
+    fireEvent.click(nextSlot);
+    expect(
+      (screen.getByLabelText('Ваше имя') as HTMLInputElement).value,
+    ).toBe('Анна');
+    expect(
+      (screen.getByLabelText('Контакт для связи') as HTMLInputElement).value,
+    ).toBe('@anna');
+  });
+
+  it('reloads slots and resets selection after clicking Забронировать ещё', async () => {
+    mockGuestTimezone('Europe/Moscow');
+    const { calls } = mockBookingFlow({
+      slots: (slotCall) =>
+        slotCall === 1 ? slotsWith([firstSlot]) : slotsWith([secondSlot]),
+      booking: () =>
+        jsonResponse(
+          {
+            id: 7,
+            eventTypeId: 1,
+            startAt: firstSlot.startAt,
+            endAt: firstSlot.endAt,
+          },
+          201,
+        ),
+    });
+
+    renderBookingPage();
+    fireEvent.click(await screen.findByRole('button', { name: '09:00' }));
+    fireEvent.change(screen.getByLabelText('Ваше имя'), {
+      target: { value: 'Анна' },
+    });
+    fireEvent.change(screen.getByLabelText('Контакт для связи'), {
+      target: { value: '@anna' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Забронировать' }));
+    expect(await screen.findByText('Вы записаны')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Забронировать ещё' }));
+
+    const nextSlot = await screen.findByRole('button', { name: '10:00' });
+    expect(nextSlot.getAttribute('aria-pressed')).toBe('false');
+    expect(
+      calls.filter(
+        (call) =>
+          call.method === 'GET' && call.path === '/api/event-types/1/slots',
+      ),
+    ).toHaveLength(2);
+    fireEvent.click(nextSlot);
+    expect(
+      (screen.getByLabelText('Ваше имя') as HTMLInputElement).value,
+    ).toBe('');
+    expect(
+      (screen.getByLabelText('Контакт для связи') as HTMLInputElement).value,
+    ).toBe('');
   });
 });

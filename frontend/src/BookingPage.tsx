@@ -1,4 +1,5 @@
 import {
+  Alert,
   Button,
   Card,
   Container,
@@ -6,25 +7,35 @@ import {
   Loader,
   Stack,
   Text,
+  TextInput,
   Title,
 } from '@mantine/core';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  createBooking,
   getEventTypeSlots,
   listEventTypes,
+  type Booking,
   type EventType,
   type EventTypeSlots,
   type Slot,
 } from './api.ts';
+import { detailsToFieldErrors, getApiError } from './errors.ts';
 import {
+  formatDateInTimeZone,
+  formatFullDateLabel,
   formatOwnerDateLabel,
   formatSlotButtonLabel,
+  formatTimeInTimeZone,
   formatUtcOffset,
   resolveGuestTimezone,
 } from './format.ts';
 
 type LoadStatus = 'loading' | 'error' | 'ready';
 type SlotsStatus = 'idle' | 'loading' | 'error' | 'ready';
+
+const MAX_GUEST_NAME_LENGTH = 100;
+const MAX_GUEST_CONTACT_LENGTH = 200;
 
 export default function BookingPage() {
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
@@ -38,6 +49,15 @@ export default function BookingPage() {
   const [slotsRetryToken, setSlotsRetryToken] = useState(0);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<Slot | null>(null);
+  const keepDateRef = useRef<string | null>(null);
+
+  const [guestName, setGuestName] = useState('');
+  const [guestContact, setGuestContact] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState('');
+  const [conflictError, setConflictError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [bookingResult, setBookingResult] = useState<Booking | null>(null);
 
   const fetchEventTypes = useCallback(
     () => listEventTypes({ throwOnError: true }),
@@ -59,6 +79,7 @@ export default function BookingPage() {
           setSlotsData(null);
           setSelectedDate(null);
           setSelectedSlot(null);
+          keepDateRef.current = null;
         }
       })
       .catch(() => {
@@ -77,6 +98,7 @@ export default function BookingPage() {
     }
 
     let cancelled = false;
+    const dateToKeep = keepDateRef.current;
     getEventTypeSlots({
       path: { id: selectedEventTypeId },
       throwOnError: true,
@@ -88,7 +110,14 @@ export default function BookingPage() {
         setSlotsData(data);
         setSlotsStatus('ready');
         const firstAvailableDay = data.days.find((day) => day.slots.length > 0);
-        setSelectedDate(firstAvailableDay?.date ?? null);
+        if (
+          dateToKeep &&
+          data.days.some((day) => day.date === dateToKeep)
+        ) {
+          setSelectedDate(dateToKeep);
+        } else {
+          setSelectedDate(firstAvailableDay?.date ?? null);
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -113,11 +142,20 @@ export default function BookingPage() {
           setSlotsData(null);
           setSelectedDate(null);
           setSelectedSlot(null);
+          keepDateRef.current = null;
         }
       })
       .catch(() => {
         setStatus('error');
       });
+  };
+
+  const reloadSlots = (keepDate: string | null) => {
+    keepDateRef.current = keepDate;
+    setSlotsStatus('loading');
+    setSlotsData(null);
+    setSelectedSlot(null);
+    setSlotsRetryToken((value) => value + 1);
   };
 
   const selectedDay =
@@ -127,7 +165,102 @@ export default function BookingPage() {
   const guestTimezone = slotsData
     ? resolveGuestTimezone(slotsData.timezone)
     : null;
-  const offsetReference = new Date();
+  const selectedEventType =
+    eventTypes.find((eventType) => eventType.id === selectedEventTypeId) ??
+    null;
+
+  const handleSubmit = async () => {
+    if (
+      selectedEventTypeId === null ||
+      selectedSlot === null ||
+      !selectedEventType ||
+      !guestTimezone
+    ) {
+      return;
+    }
+
+    setSubmitError('');
+    setConflictError('');
+    const errors: Record<string, string> = {};
+    const trimmedName = guestName.trim();
+    const trimmedContact = guestContact.trim();
+    if (!trimmedName) {
+      errors.guestName = 'Введите имя';
+    }
+    if (!trimmedContact) {
+      errors.guestContact = 'Укажите контакт для связи';
+    }
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      return;
+    }
+
+    setSubmitting(true);
+    setFieldErrors({});
+    try {
+      const response = await createBooking({
+        body: {
+          eventTypeId: selectedEventTypeId,
+          startAt: selectedSlot.startAt,
+          guestName: trimmedName,
+          guestContact: trimmedContact,
+        },
+        throwOnError: true,
+      });
+      setBookingResult(response.data);
+      setSelectedSlot(null);
+    } catch (error: unknown) {
+      const apiError = getApiError(error);
+      if (apiError.code === 'slot_conflict') {
+        setConflictError(apiError.message);
+        reloadSlots(selectedDate);
+      } else if (apiError.details.length > 0) {
+        const mapped = detailsToFieldErrors(apiError.details);
+        const nextFieldErrors: Record<string, string> = {};
+        const otherErrors: string[] = [];
+        for (const [field, message] of Object.entries(mapped)) {
+          if (field === 'guestName' || field === 'guestContact') {
+            nextFieldErrors[field] = message;
+          } else {
+            otherErrors.push(message);
+          }
+        }
+        setFieldErrors(nextFieldErrors);
+        if (otherErrors.length > 0) {
+          setSubmitError(otherErrors[0]);
+        }
+      } else {
+        setSubmitError(apiError.message);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleBookMore = () => {
+    setBookingResult(null);
+    setSelectedSlot(null);
+    setGuestName('');
+    setGuestContact('');
+    setFieldErrors({});
+    setSubmitError('');
+    setConflictError('');
+    keepDateRef.current = null;
+    setSlotsStatus('loading');
+    setSlotsData(null);
+    setSelectedDate(null);
+    setSlotsRetryToken((value) => value + 1);
+  };
+
+  const slotSummary =
+    selectedSlot && guestTimezone && selectedEventType
+      ? {
+          date: formatFullDateLabel(
+            formatDateInTimeZone(selectedSlot.startAt, guestTimezone),
+          ),
+          time: formatTimeInTimeZone(selectedSlot.startAt, guestTimezone),
+        }
+      : null;
 
   return (
     <Container py="xl" size="md">
@@ -168,6 +301,7 @@ export default function BookingPage() {
                       key={eventType.id}
                       variant={selected ? 'filled' : 'default'}
                       aria-pressed={selected}
+                      disabled={submitting}
                       onClick={() => {
                         if (eventType.id === selectedEventTypeId) {
                           return;
@@ -177,6 +311,8 @@ export default function BookingPage() {
                         setSlotsData(null);
                         setSelectedDate(null);
                         setSelectedSlot(null);
+                        keepDateRef.current = null;
+                        setBookingResult(null);
                       }}
                       styles={{
                         root: { height: 'auto', padding: '12px 16px' },
@@ -202,24 +338,40 @@ export default function BookingPage() {
 
             {selectedEventTypeId !== null && (
               <Stack gap="lg">
-                {slotsStatus === 'loading' && (
+                {bookingResult && (
+                  <Card withBorder radius="md" padding="lg">
+                    <Stack gap="sm">
+                      <Title order={2}>Вы записаны</Title>
+                      <Text>
+                        {selectedEventType?.name}: {bookingResult.startAt}
+                      </Text>
+                      <Text>
+                        Бронирование подтверждено. Мы свяжемся с вами по
+                        указанному контакту.
+                      </Text>
+                      <Group>
+                        <Button onClick={handleBookMore}>
+                          Забронировать ещё
+                        </Button>
+                      </Group>
+                    </Stack>
+                  </Card>
+                )}
+
+                {!bookingResult && slotsStatus === 'loading' && (
                   <Group gap="sm" role="status" aria-label="Загрузка слотов">
                     <Loader size="sm" />
                     <Text>Загрузка...</Text>
                   </Group>
                 )}
 
-                {slotsStatus === 'error' && (
+                {!bookingResult && slotsStatus === 'error' && (
                   <Card withBorder radius="md" padding="lg">
                     <Stack gap="md" align="flex-start">
                       <Text role="alert">Не удалось загрузить данные</Text>
                       <Button
                         onClick={() => {
-                          setSlotsStatus('loading');
-                          setSlotsData(null);
-                          setSelectedDate(null);
-                          setSelectedSlot(null);
-                          setSlotsRetryToken((value) => value + 1);
+                          reloadSlots(null);
                         }}
                       >
                         Повторить
@@ -228,7 +380,7 @@ export default function BookingPage() {
                   </Card>
                 )}
 
-                {slotsStatus === 'ready' && slotsData && (
+                {!bookingResult && slotsStatus === 'ready' && slotsData && (
                   <Stack gap="md">
                     <Title order={2}>Дата и время</Title>
                     <div
@@ -248,9 +400,13 @@ export default function BookingPage() {
                             key={day.date}
                             variant={selected ? 'filled' : 'default'}
                             aria-pressed={selected}
+                            disabled={submitting}
                             onClick={() => {
                               setSelectedDate(day.date);
                               setSelectedSlot(null);
+                              setConflictError('');
+                              setFieldErrors({});
+                              setSubmitError('');
                             }}
                           >
                             {formatOwnerDateLabel(day.date)}
@@ -262,7 +418,7 @@ export default function BookingPage() {
                     {guestTimezone && (
                       <Text size="sm">
                         Время указано в вашем часовом поясе: {guestTimezone} (
-                        {formatUtcOffset(guestTimezone, offsetReference)})
+                        {formatUtcOffset(guestTimezone, new Date())})
                       </Text>
                     )}
 
@@ -273,6 +429,12 @@ export default function BookingPage() {
                       selectedDay.slots.length === 0 && (
                         <Text>На этот день свободного времени нет</Text>
                       )}
+
+                    {conflictError && (
+                      <Alert color="red" role="alert">
+                        {conflictError}
+                      </Alert>
+                    )}
 
                     {hasAnySlots &&
                       selectedDay &&
@@ -287,7 +449,13 @@ export default function BookingPage() {
                                 key={slot.startAt}
                                 variant={selected ? 'filled' : 'default'}
                                 aria-pressed={selected}
-                                onClick={() => setSelectedSlot(slot)}
+                                disabled={submitting}
+                                onClick={() => {
+                                  setSelectedSlot(slot);
+                                  setConflictError('');
+                                  setFieldErrors({});
+                                  setSubmitError('');
+                                }}
                               >
                                 {formatSlotButtonLabel(
                                   slot.startAt,
@@ -298,6 +466,66 @@ export default function BookingPage() {
                             );
                           })}
                         </Group>
+                      )}
+
+                    {selectedSlot &&
+                      selectedEventType &&
+                      guestTimezone &&
+                      slotSummary && (
+                        <Card withBorder radius="md" padding="lg">
+                          <Stack gap="md">
+                            <Title order={2}>Ваши данные</Title>
+                            <TextInput
+                              label="Ваше имя"
+                              value={guestName}
+                              maxLength={MAX_GUEST_NAME_LENGTH}
+                              disabled={submitting}
+                              error={fieldErrors.guestName}
+                              onChange={(event) => {
+                                setGuestName(event.currentTarget.value);
+                              }}
+                            />
+                            <TextInput
+                              label="Контакт для связи"
+                              value={guestContact}
+                              maxLength={MAX_GUEST_CONTACT_LENGTH}
+                              disabled={submitting}
+                              error={fieldErrors.guestContact}
+                              onChange={(event) => {
+                                setGuestContact(event.currentTarget.value);
+                              }}
+                            />
+
+                            <Stack gap={4} aria-label="Сводка бронирования">
+                              <Title order={3}>Сводка</Title>
+                              <Text>
+                                Тип события: {selectedEventType.name}
+                              </Text>
+                              <Text>Дата: {slotSummary.date}</Text>
+                              <Text>Время: {slotSummary.time}</Text>
+                              <Text>Часовой пояс: {guestTimezone}</Text>
+                              <Text>
+                                Длительность:{' '}
+                                {selectedEventType.durationMinutes} минут
+                              </Text>
+                            </Stack>
+
+                            {submitError && (
+                              <Alert color="red" role="alert">
+                                {submitError}
+                              </Alert>
+                            )}
+
+                            <Group>
+                              <Button
+                                onClick={handleSubmit}
+                                disabled={submitting}
+                              >
+                                Забронировать
+                              </Button>
+                            </Group>
+                          </Stack>
+                        </Card>
                       )}
                   </Stack>
                 )}

@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
+from app.bookings import Booking, CreateBookingRequest, create_booking
 from app.config import Settings
 from app.db import init_db
 from app.errors import ApiError
@@ -210,6 +211,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> Response:
         delete_event_type(app_settings.database_path, event_type_id)
         return Response(status_code=204)
+
+    @application.post("/api/bookings", response_model=Booking, status_code=201)
+    def post_booking(
+        payload: CreateBookingRequest,
+        app_settings: Annotated[Settings, Depends(get_settings)],
+    ) -> Booking:
+        return create_booking(
+            app_settings.database_path,
+            payload,
+            app_settings,
+        )
 
     @application.get("/api/owner-config")
     def owner_config(
