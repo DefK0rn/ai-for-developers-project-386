@@ -1,8 +1,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App.tsx';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function renderAt(path: string) {
   window.history.pushState({}, '', path);
@@ -46,7 +49,27 @@ describe('Главная страница', () => {
 });
 
 describe('Переход на Страницу записи', () => {
-  it('shows the placeholder after clicking the main button', () => {
+  it('shows not found page for an unknown route with a link home', () => {
+    renderAt('/unknown');
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Страница не найдена' }),
+    ).toBeTruthy();
+    const homeLink = screen.getByRole('link', { name: 'На главную' });
+    expect(homeLink.getAttribute('href')).toBe('/');
+  });
+
+  it('opens Страница записи after clicking the main button', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('[]', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+
     renderAt('/');
 
     fireEvent.click(screen.getByRole('link', { name: 'Перейти к записи' }));
@@ -56,7 +79,7 @@ describe('Переход на Страницу записи', () => {
       screen.getByRole('heading', { level: 1, name: 'Страница записи' }),
     ).toBeTruthy();
     expect(
-      screen.getByText(/Форма бронирования будет добавлена на следующем этапе/),
+      await screen.findByText('Пока нет доступных типов событий'),
     ).toBeTruthy();
   });
 });

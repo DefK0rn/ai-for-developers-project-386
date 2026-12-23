@@ -4,9 +4,437 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type AdminBooking = {
+    id: number;
+    eventTypeId: number;
+    eventTypeName: string;
+    startAt: string;
+    endAt: string;
+    guestName: string;
+    guestContact: string;
+    status: BookingStatus;
+};
+
+export type Booking = {
+    id: number;
+    eventTypeId: number;
+    startAt: string;
+    endAt: string;
+};
+
+export type BookingStatus = 'active' | 'cancelled';
+
+export type BookingWindow = {
+    from: string;
+    to: string;
+};
+
+export type CreateBookingRequest = {
+    eventTypeId: number;
+    startAt: string;
+    guestName: string;
+    guestContact: string;
+};
+
+export type CreateEventTypeRequest = {
+    name: string;
+    description?: string;
+    durationMinutes: number;
+};
+
+export type ErrorBody = {
+    code: string;
+    message: string;
+    details?: Array<ErrorDetail>;
+};
+
+export type ErrorDetail = {
+    field: string;
+    message: string;
+};
+
+export type ErrorResponse = {
+    error: ErrorBody;
+};
+
+export type EventType = {
+    id: number;
+    name: string;
+    description: string;
+    durationMinutes: number;
+};
+
+export type EventTypeSlots = {
+    eventTypeId: number;
+    timezone: string;
+    window: BookingWindow;
+    days: Array<SlotDay>;
+};
+
 export type HealthResponse = {
     status: string;
 };
+
+export type OwnerConfig = {
+    timezone: string;
+    workingHours: string;
+};
+
+export type Slot = {
+    startAt: string;
+    endAt: string;
+};
+
+export type SlotDay = {
+    date: string;
+    slots: Array<Slot>;
+};
+
+export type UpdateEventTypeRequest = {
+    name?: string;
+    description?: string;
+    durationMinutes?: number;
+};
+
+export type ListBookingsData = {
+    body?: never;
+    headers: {
+        'X-Owner-Token': string;
+    };
+    path?: never;
+    query?: {
+        includeCancelled?: boolean;
+    };
+    url: '/api/bookings';
+};
+
+export type ListBookingsErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ErrorResponse;
+    /**
+     * Access is unauthorized.
+     */
+    401: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type ListBookingsError = ListBookingsErrors[keyof ListBookingsErrors];
+
+export type ListBookingsResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: Array<AdminBooking>;
+};
+
+export type ListBookingsResponse = ListBookingsResponses[keyof ListBookingsResponses];
+
+export type CreateBookingData = {
+    body: CreateBookingRequest;
+    path?: never;
+    query?: never;
+    url: '/api/bookings';
+};
+
+export type CreateBookingErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ErrorResponse;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ErrorResponse;
+    /**
+     * The request conflicts with the current state of the server.
+     */
+    409: ErrorResponse;
+    /**
+     * Client error
+     */
+    422: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type CreateBookingError = CreateBookingErrors[keyof CreateBookingErrors];
+
+export type CreateBookingResponses = {
+    /**
+     * The request has succeeded and a new resource has been created as a result.
+     */
+    201: Booking;
+};
+
+export type CreateBookingResponse = CreateBookingResponses[keyof CreateBookingResponses];
+
+export type CancelBookingData = {
+    body?: never;
+    headers: {
+        'X-Owner-Token': string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/bookings/{id}';
+};
+
+export type CancelBookingErrors = {
+    /**
+     * Access is unauthorized.
+     */
+    401: ErrorResponse;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type CancelBookingError = CancelBookingErrors[keyof CancelBookingErrors];
+
+export type CancelBookingResponses = {
+    /**
+     * There is no content to send for this request, but the headers may be useful.
+     */
+    204: void;
+};
+
+export type CancelBookingResponse = CancelBookingResponses[keyof CancelBookingResponses];
+
+export type ListEventTypesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/event-types';
+};
+
+export type ListEventTypesErrors = {
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type ListEventTypesError = ListEventTypesErrors[keyof ListEventTypesErrors];
+
+export type ListEventTypesResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: Array<EventType>;
+};
+
+export type ListEventTypesResponse = ListEventTypesResponses[keyof ListEventTypesResponses];
+
+export type CreateEventTypeData = {
+    body: CreateEventTypeRequest;
+    headers: {
+        'X-Owner-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/event-types';
+};
+
+export type CreateEventTypeErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ErrorResponse;
+    /**
+     * Access is unauthorized.
+     */
+    401: ErrorResponse;
+    /**
+     * The request conflicts with the current state of the server.
+     */
+    409: ErrorResponse;
+    /**
+     * Client error
+     */
+    422: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type CreateEventTypeError = CreateEventTypeErrors[keyof CreateEventTypeErrors];
+
+export type CreateEventTypeResponses = {
+    /**
+     * The request has succeeded and a new resource has been created as a result.
+     */
+    201: EventType;
+};
+
+export type CreateEventTypeResponse = CreateEventTypeResponses[keyof CreateEventTypeResponses];
+
+export type DeleteEventTypeData = {
+    body?: never;
+    headers: {
+        'X-Owner-Token': string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/event-types/{id}';
+};
+
+export type DeleteEventTypeErrors = {
+    /**
+     * Access is unauthorized.
+     */
+    401: ErrorResponse;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ErrorResponse;
+    /**
+     * The request conflicts with the current state of the server.
+     */
+    409: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteEventTypeError = DeleteEventTypeErrors[keyof DeleteEventTypeErrors];
+
+export type DeleteEventTypeResponses = {
+    /**
+     * There is no content to send for this request, but the headers may be useful.
+     */
+    204: void;
+};
+
+export type DeleteEventTypeResponse = DeleteEventTypeResponses[keyof DeleteEventTypeResponses];
+
+export type GetEventTypeData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/event-types/{id}';
+};
+
+export type GetEventTypeErrors = {
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetEventTypeError = GetEventTypeErrors[keyof GetEventTypeErrors];
+
+export type GetEventTypeResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: EventType;
+};
+
+export type GetEventTypeResponse = GetEventTypeResponses[keyof GetEventTypeResponses];
+
+export type UpdateEventTypeData = {
+    body: UpdateEventTypeRequest;
+    headers: {
+        'X-Owner-Token': string;
+    };
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/event-types/{id}';
+};
+
+export type UpdateEventTypeErrors = {
+    /**
+     * The server could not understand the request due to invalid syntax.
+     */
+    400: ErrorResponse;
+    /**
+     * Access is unauthorized.
+     */
+    401: ErrorResponse;
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ErrorResponse;
+    /**
+     * The request conflicts with the current state of the server.
+     */
+    409: ErrorResponse;
+    /**
+     * Client error
+     */
+    422: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type UpdateEventTypeError = UpdateEventTypeErrors[keyof UpdateEventTypeErrors];
+
+export type UpdateEventTypeResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: EventType;
+};
+
+export type UpdateEventTypeResponse = UpdateEventTypeResponses[keyof UpdateEventTypeResponses];
+
+export type GetEventTypeSlotsData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/event-types/{id}/slots';
+};
+
+export type GetEventTypeSlotsErrors = {
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetEventTypeSlotsError = GetEventTypeSlotsErrors[keyof GetEventTypeSlotsErrors];
+
+export type GetEventTypeSlotsResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: EventTypeSlots;
+};
+
+export type GetEventTypeSlotsResponse = GetEventTypeSlotsResponses[keyof GetEventTypeSlotsResponses];
 
 export type GetHealthData = {
     body?: never;
@@ -23,3 +451,35 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type GetOwnerConfigData = {
+    body?: never;
+    headers: {
+        'X-Owner-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/owner-config';
+};
+
+export type GetOwnerConfigErrors = {
+    /**
+     * Access is unauthorized.
+     */
+    401: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetOwnerConfigError = GetOwnerConfigErrors[keyof GetOwnerConfigErrors];
+
+export type GetOwnerConfigResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: OwnerConfig;
+};
+
+export type GetOwnerConfigResponse = GetOwnerConfigResponses[keyof GetOwnerConfigResponses];

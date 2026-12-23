@@ -11,9 +11,9 @@
 - `mise daemons start` / `mise daemons stop` — backend :8000, frontend :5173.
 
 ## Правила
-- Контракт сначала описывается в `api-spec/main.tsp`, затем `mise run generate-api`; коммитить `api-spec/tsp-output/` и `frontend/src/client/`.
-- `frontend/src/client/` — сгенерированный SDK, не редактировать вручную.
-- Все коммиты строго по Conventional Commits: `feat:`, `fix:`, `chore:`, `ci:`, `docs:`, `refactor:`, `test:`.
+- Контракт сначала описывается в `api-spec/main.tsp`, затем `mise run generate-api`.
+- Генерируемые пути: `api-spec/tsp-output/...` (OpenAPI) и `frontend/src/client/...` (TypeScript SDK). Они обновляются только командой `mise run generate-api` и коммитятся вместе со спецификацией; ручное редактирование сгенерированных файлов запрещено.
+- Все коммиты строго по Conventional Commits: `feat:`, `fix:`, `chore:`, `ci:`, `docs:`, `refactor:`, `test:`. Коммиты реализации должны ссылаться на номер тикета, например: `feat(api): add event types (#14)`.
 
 ## Agent skills
 
