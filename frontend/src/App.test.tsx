@@ -49,6 +49,16 @@ describe('Главная страница', () => {
 });
 
 describe('Переход на Страницу записи', () => {
+  it('shows not found page for an unknown route with a link home', () => {
+    renderAt('/unknown');
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Страница не найдена' }),
+    ).toBeTruthy();
+    const homeLink = screen.getByRole('link', { name: 'На главную' });
+    expect(homeLink.getAttribute('href')).toBe('/');
+  });
+
   it('opens Страница записи after clicking the main button', async () => {
     vi.stubGlobal(
       'fetch',
