@@ -168,6 +168,34 @@ def test_http_overlapping_bookings_across_event_types_are_rejected(
     assert "secret@example.com" not in overlapping.text
 
 
+def test_http_partial_overlap_across_different_durations_is_rejected(
+    backend: tuple[str, Path],
+) -> None:
+    base_url, _ = backend
+    with httpx.Client(base_url=base_url) as client:
+        first_type = create_event_type(client, "Два часа", 120)
+        second_type = create_event_type(client, "Три часа", 180)
+
+        first = book(client, first_type["id"], "2026-01-16T07:00:00Z")
+        assert first.status_code == 201
+
+        overlapping = book(
+            client,
+            second_type["id"],
+            "2026-01-16T08:00:00Z",
+            guest_name="Другой",
+            guest_contact="other@example.com",
+        )
+
+    assert overlapping.status_code == 409
+    assert overlapping.json() == {
+        "error": {
+            "code": "slot_conflict",
+            "message": "Это время уже занято. Выберите другой слот.",
+        }
+    }
+
+
 def test_http_touching_bookings_are_allowed_and_half_open_interval_is_enforced(
     backend: tuple[str, Path],
 ) -> None:

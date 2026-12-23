@@ -181,6 +181,26 @@ def test_overlapping_active_booking_returns_409_without_foreign_data(
     assert "secret@example.com" not in conflict.text
 
 
+def test_partially_overlapping_booking_of_different_duration_returns_409(
+    tmp_path: Path,
+) -> None:
+    with make_client(tmp_path) as client:
+        first_type = create_event_type(client, name="Два часа", duration_minutes=120)
+        second_type = create_event_type(client, name="Три часа", duration_minutes=180)
+        first = client.post(
+            "/api/bookings",
+            json=booking_body(first_type["id"], "2026-01-16T07:00:00Z"),
+        )
+        conflict = client.post(
+            "/api/bookings",
+            json=booking_body(second_type["id"], "2026-01-16T08:00:00Z"),
+        )
+
+    assert first.status_code == 201
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "slot_conflict"
+
+
 def test_adjacent_bookings_are_allowed_and_overlaps_are_excluded_from_slots(
     tmp_path: Path,
 ) -> None:
