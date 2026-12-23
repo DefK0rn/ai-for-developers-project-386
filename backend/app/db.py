@@ -16,6 +16,17 @@ CREATE TABLE IF NOT EXISTS event_types (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS event_types_name_nocase_idx
     ON event_types (name COLLATE NOCASE);
+CREATE TABLE IF NOT EXISTS bookings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_type_id INTEGER NOT NULL REFERENCES event_types(id),
+    start_at TEXT NOT NULL,
+    end_at TEXT NOT NULL,
+    guest_name TEXT NOT NULL,
+    guest_contact TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('active', 'cancelled'))
+);
+CREATE INDEX IF NOT EXISTS bookings_status_start_idx
+    ON bookings (status, start_at);
 """
 
 

@@ -22,6 +22,7 @@ from app.event_types import (
     list_event_types,
     update_event_type,
 )
+from app.slots import EventTypeSlots, get_event_type_slots
 
 
 @asynccontextmanager
@@ -165,6 +166,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app_settings: Annotated[Settings, Depends(get_settings)],
     ) -> EventType:
         return get_event_type(app_settings.database_path, event_type_id)
+
+    @application.get(
+        "/api/event-types/{event_type_id}/slots",
+        response_model=EventTypeSlots,
+    )
+    def get_slots(
+        event_type_id: int,
+        app_settings: Annotated[Settings, Depends(get_settings)],
+    ) -> EventTypeSlots:
+        return get_event_type_slots(
+            app_settings.database_path,
+            event_type_id,
+            app_settings,
+        )
 
     @application.post(
         "/api/event-types",
