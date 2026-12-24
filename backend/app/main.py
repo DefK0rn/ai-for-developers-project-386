@@ -1,6 +1,8 @@
+import os
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any, cast
 
 from fastapi import Depends, FastAPI, Query, Request
@@ -31,6 +33,13 @@ from app.event_types import (
     update_event_type,
 )
 from app.slots import EventTypeSlots, get_event_type_slots
+
+DEFAULT_FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+def _frontend_dist_path() -> Path:
+    raw_path = os.environ.get("FRONTEND_DIST_PATH", "").strip()
+    return Path(raw_path) if raw_path else DEFAULT_FRONTEND_DIST
 
 
 @asynccontextmanager
@@ -260,6 +269,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "timezone": app_settings.timezone,
             "workingHours": app_settings.working_hours,
         }
+
+    frontend_dist = _frontend_dist_path()
+    if frontend_dist.is_dir() and (frontend_dist / "index.html").is_file():
+        application.frontend("/", directory=frontend_dist, check_dir=False)
 
     return application
 
